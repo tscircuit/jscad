@@ -139,8 +139,8 @@ export function geom3ToIndexedMesh(
       0,
     )
     const unit = direction.map((x) => x / length),
-      low = Math.min(pa[axis]!, pb[axis]!),
-      high = Math.max(pa[axis]!, pb[axis]!)
+      low = Math.min(pa[axis] ?? 0, pb[axis] ?? 0) - snapTolerance,
+      high = Math.max(pa[axis] ?? 0, pb[axis] ?? 0) + snapTolerance
     const byAxis = sorted[axis]!
     let left = 0,
       right = byAxis.length
