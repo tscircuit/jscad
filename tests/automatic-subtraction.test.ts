@@ -67,5 +67,17 @@ test("3D subtraction automatically cleans floating-point joins and retains nativ
   expect(jscad.booleans.subtract(rectangle, hole)).toEqual(
     upstream.booleans.subtract(rectangle, hole),
   )
+  // Vertices that snap together within cleanupSubtraction's epsilon must be
+  // deduplicated before insertTjunctions instead of crashing on zero-length edges.
+  const cubeWithMicroEdge = upstream.primitives.cuboid({ size: [10, 10, 10] })
+  const firstVertex = cubeWithMicroEdge.polygons[0]!.vertices[0]!
+  cubeWithMicroEdge.polygons[0]!.vertices.splice(1, 0, [
+    firstVertex[0] + 1e-11,
+    firstVertex[1],
+    firstVertex[2],
+  ])
+  const cleanedMicro = cleanupSubtraction(upstream, cubeWithMicroEdge)
+  expect(() => upstream.geometries.geom3.validate(cleanedMicro)).not.toThrow()
+  expect(upstream.measurements.measureVolume(cleanedMicro)).toBeCloseTo(1000, 5)
   expect(await snapshotSvg(solid)).toMatchSvgSnapshot(import.meta.path)
 }, 30_000)

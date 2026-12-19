@@ -15,18 +15,47 @@ export function cleanupSubtraction(
   if (!Number.isFinite(extent) || extent <= 0)
     throw new Error("Subtraction requires finite nonempty geometry")
   const epsilon = Math.max(extent * 1e-10, 1e-12)
-  source.polygons = polygons.map((polygon) => ({
-    ...polygon,
-    vertices: polygon.vertices.map((point) => {
+  source.polygons = polygons.flatMap((polygon) => {
+    const snapped: [number, number, number][] = []
+    for (const point of polygon.vertices) {
       if (!point.every(Number.isFinite))
         throw new Error("Subtraction requires finite coordinates")
-      return point.map((value) => Math.round(value / epsilon) * epsilon) as [
-        number,
-        number,
-        number,
-      ]
-    }),
-  }))
+      const rounded = point.map(
+        (value) => Math.round(value / epsilon) * epsilon,
+      ) as [number, number, number]
+      const previous = snapped.at(-1)
+      if (
+        previous &&
+        previous[0] === rounded[0] &&
+        previous[1] === rounded[1] &&
+        previous[2] === rounded[2]
+      ) {
+        continue
+      }
+      snapped.push(rounded)
+    }
+    if (snapped.length > 1) {
+      const first = snapped[0]!
+      const last = snapped.at(-1)!
+      if (
+        first[0] === last[0] &&
+        first[1] === last[1] &&
+        first[2] === last[2]
+      ) {
+        snapped.pop()
+      }
+    }
+    if (snapped.length < 3) return []
+    return [{ ...polygon, vertices: snapped }]
+  })
+  if (!source.polygons.length) {
+    const empty = geom3.create()
+    return {
+      ...geometry,
+      polygons: empty.polygons,
+      transforms: empty.transforms,
+    }
+  }
   // Reuse the pinned kernel's boundary insertion, but do not snap generated
   // centroids: upstream generalize can move those points off the source plane.
   const triangles = insertTjunctions(source.polygons).flatMap((polygon) => {

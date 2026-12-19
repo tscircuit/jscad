@@ -48,13 +48,16 @@ export function withReferences(
     if (Array.isArray(g)) return g.map((item) => attach(item, refs))
     return isGeometry(g) ? Object.assign({}, g, { [metadata]: refs }) : g
   }
-  const moved = (refs: Refs, matrix: number[]): Refs =>
-    Object.fromEntries(
-      Object.entries(refs).map(([name, ref]) => [
-        name,
-        { geometry: ref.geometry, matrix: multiply(matrix, ref.matrix) },
-      ]),
-    )
+  const moved = (refs: Refs, matrix: number[]): Refs => {
+    const next: Refs = Object.create(null)
+    for (const [name, ref] of Object.entries(refs)) {
+      next[name] = {
+        geometry: ref.geometry,
+        matrix: multiply(matrix, ref.matrix),
+      }
+    }
+    return next
+  }
   const add = (refs: Refs, name: string, ref: NativeReference) => {
     assertName(name)
     if (Object.hasOwn(refs, name))
@@ -122,6 +125,21 @@ export function withReferences(
     },
   }
   const wrapped: any = { ...k, references }
+  const perObjectOperations = new Set([
+    "colors.colorize",
+    "modifiers.generalize",
+    "modifiers.snap",
+    "modifiers.retessellate",
+    "expansions.expand",
+    "expansions.offset",
+    "extrusions.extrudeLinear",
+    "extrusions.extrudeRectangular",
+    "extrusions.extrudeRotate",
+    "extrusions.extrudeHelical",
+    "extrusions.extrudeFromSlices",
+    "extrusions.project",
+    "booleans.scission",
+  ])
   // Shape-producing operations carry authored construction references from every
   // operand, including boolean cutters. They do not assert surviving B-rep edges.
   for (const namespace of [
@@ -135,8 +153,18 @@ export function withReferences(
     wrapped[namespace] = { ...k[namespace] }
     for (const [name, fn] of Object.entries(k[namespace]))
       if (typeof fn === "function") {
+        const isPerObject = perObjectOperations.has(`${namespace}.${name}`)
         wrapped[namespace][name] = (...args: any[]) => {
-          const refs = merge(inputs(args))
+          const gs = inputs(args)
+          if (isPerObject) {
+            const result = (fn as Function)(...args)
+            if (gs.length === 1) return attach(result, read(gs[0]))
+            if (Array.isArray(result) && result.length === gs.length) {
+              return result.map((item, index) => attach(item, read(gs[index])))
+            }
+            return attach(result, merge(gs))
+          }
+          const refs = merge(gs)
           let result = (fn as Function)(...args)
           if (
             namespace === "booleans" &&
